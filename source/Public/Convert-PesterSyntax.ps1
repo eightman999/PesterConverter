@@ -378,13 +378,38 @@ function Convert-PesterSyntax
 
                                     'BeOfType'
                                     {
-                                        $newExtentText = Convert-ShouldBeOfType -CommandAst $commandAst @convertParameters -ErrorAction 'Stop'
+                                        $pipeline = $commandAst.Parent
 
-                                        # Consume the input moved to -Actual, but keep any downstream commands.
                                         if ((Test-IsPipelinePart -CommandAst $commandAst) -and
-                                            $commandAst.Parent.PipelineElements.IndexOf($commandAst) -gt 0)
+                                            $pipeline.PipelineElements.IndexOf($commandAst) -gt 0)
                                         {
-                                            $startOffset = $commandAst.Parent.Extent.StartOffset
+                                            # Insert the assertion around the input. A single replacement would
+                                            # overwrite edits to any Should commands inside a script block.
+                                            $commandIndex = $pipeline.PipelineElements.IndexOf($commandAst)
+                                            $lastInput = $pipeline.PipelineElements[$commandIndex - 1]
+                                            $marker = [System.Guid]::NewGuid().ToString()
+                                            $argument = $marker
+
+                                            if ($commandIndex -gt 1 -or
+                                                $lastInput -isnot [System.Management.Automation.Language.CommandExpressionAst] -or
+                                                $lastInput.Expression -isnot [System.Management.Automation.Language.VariableExpressionAst])
+                                            {
+                                                $argument = '({0})' -f $marker
+                                            }
+
+                                            $assertion = Convert-ShouldBeOfType -CommandAst $commandAst -PipelineInput $argument @convertParameters -ErrorAction 'Stop'
+                                            $prefix, $newExtentText = $assertion -split $marker, 2
+                                            $edits.Add(@{
+                                                StartOffset = $pipeline.Extent.StartOffset
+                                                Length      = 0
+                                                Text        = $prefix
+                                            })
+
+                                            $startOffset = $lastInput.Extent.EndOffset
+                                        }
+                                        else
+                                        {
+                                            $newExtentText = Convert-ShouldBeOfType -CommandAst $commandAst @convertParameters -ErrorAction 'Stop'
                                         }
 
                                         break

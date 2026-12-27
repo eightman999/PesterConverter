@@ -134,7 +134,7 @@ Describe 'Convert-ShouldBeOfType' {
 
                     $result = Convert-ShouldBeOfType -CommandAst $mockCommandAstPester5
 
-                    $result | Should-BeString -CaseSensitive 'Should-HaveType (Get-Something) -Actual (''AnyString'')'
+                    $result | Should-BeString -CaseSensitive 'Should-HaveType (Get-Something)'
                 }
             }
         }
@@ -147,7 +147,7 @@ Describe 'Convert-ShouldBeOfType' {
                     }.Ast.Find({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $false)
 
                     Set-StrictMode -Version 1.0
-                    $result = Convert-ShouldBeOfType -CommandAst $mockCommandAst
+                    $result = Convert-ShouldBeOfType -CommandAst $mockCommandAst -PipelineInput '$result'
 
                     $result | Should-BeString -CaseSensitive 'Should-NotHaveType ''PSCustomObject'' -Actual $result -Because ''check the result'''
                 }

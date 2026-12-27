@@ -383,6 +383,19 @@ Describe 'Convert-PesterSyntax' {
             }
         }
 
+        Context 'When the input to a type assertion contains another assertion' {
+            It 'Should convert both assertions without a trailing newline' {
+                $mockPath = Join-Path -Path $TestDrive -ChildPath 'Nested.Tests.ps1'
+                $mockInput = '{ 1 | Should -Be 1 } | Should -BeOfType [scriptblock]'
+                Set-Content -Path $mockPath -Value $mockInput -Encoding 'utf8' -NoNewline
+
+                $result = Convert-PesterSyntax -Path $mockPath -PassThru
+
+                $expected = 'Should-HaveType ([scriptblock]) -Actual ({ 1 | Should-Be 1 })'
+                $result | Should-BeString -CaseSensitive -Expected $expected
+            }
+        }
+
         Context 'When converting Should -Contain' {
             BeforeAll {
                 $mockAstExtentText = {

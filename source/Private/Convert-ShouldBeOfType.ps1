@@ -12,6 +12,9 @@
     .PARAMETER Pester6
         Specifies that the command should be converted to Pester version 6 syntax.
 
+    .PARAMETER PipelineInput
+        The text to place in the actual argument for a piped assertion.
+
     .PARAMETER UseNamedParameters
         Specifies whether to use named parameters in the converted syntax.
 
@@ -78,7 +81,11 @@ function Convert-ShouldBeOfType
 
         [Parameter()]
         [System.Management.Automation.SwitchParameter]
-        $UsePositionalParameters
+        $UsePositionalParameters,
+
+        [Parameter()]
+        [System.String]
+        $PipelineInput
     )
 
     $assertBoundParameterParameters = @{
@@ -123,31 +130,11 @@ function Convert-ShouldBeOfType
 
         $commandParameters = Get-PesterCommandParameter @getPesterCommandParameterParameters
 
-        $pipeline = $CommandAst.Parent
-
-        if ($pipeline -is [System.Management.Automation.Language.PipelineAst])
+        if ($PipelineInput)
         {
-            $commandIndex = $pipeline.PipelineElements.IndexOf($CommandAst)
-
-            if ($commandIndex -gt 0)
-            {
-                # Keep commands after Should out of the actual value.
-                $lastInput = $pipeline.PipelineElements[$commandIndex - 1]
-                $inputLength = $lastInput.Extent.EndOffset - $pipeline.Extent.StartOffset
-                $actualText = $pipeline.Extent.Text.Substring(0, $inputLength)
-
-                # Group expressions and commands so that they form a single argument.
-                if ($commandIndex -gt 1 -or
-                    $lastInput -isnot [System.Management.Automation.Language.CommandExpressionAst] -or
-                    $lastInput.Expression -isnot [System.Management.Automation.Language.VariableExpressionAst])
-                {
-                    $actualText = '({0})' -f $actualText
-                }
-
-                $commandParameters.ActualValue = @{
-                    ExtentText = $actualText
-                    Positional = $false
-                }
+            $commandParameters.ActualValue = @{
+                ExtentText = $PipelineInput
+                Positional = $false
             }
         }
 
