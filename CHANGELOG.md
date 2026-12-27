@@ -5,6 +5,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Convert piped input to an argument for `Should-HaveType` and
+  `Should-NotHaveType` in _Pester_ 6
+  ([issue #51](https://github.com/viscalyx/PesterConverter/issues/51)).
+
 ## [0.3.0] - 2026-12-21
 
 ### Added

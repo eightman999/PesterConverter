@@ -380,6 +380,13 @@ function Convert-PesterSyntax
                                     {
                                         $newExtentText = Convert-ShouldBeOfType -CommandAst $commandAst @convertParameters -ErrorAction 'Stop'
 
+                                        # Consume the input moved to -Actual, but keep any downstream commands.
+                                        if ((Test-IsPipelinePart -CommandAst $commandAst) -and
+                                            $commandAst.Parent.PipelineElements.IndexOf($commandAst) -gt 0)
+                                        {
+                                            $startOffset = $commandAst.Parent.Extent.StartOffset
+                                        }
+
                                         break
                                     }
 

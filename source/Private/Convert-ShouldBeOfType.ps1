@@ -42,6 +42,9 @@
                 Position 2: Actual
 
         Conversion notes:
+            Pester 6 requires the actual value as an argument. Move any
+            pipeline input before Should into that argument.
+
             The expected value should be surrounded by parenthesis after conversion
             in v6, e.g. `[System.String]` -> `([System.String])`.
 
@@ -119,6 +122,34 @@ function Convert-ShouldBeOfType
         }
 
         $commandParameters = Get-PesterCommandParameter @getPesterCommandParameterParameters
+
+        $pipeline = $CommandAst.Parent
+
+        if ($pipeline -is [System.Management.Automation.Language.PipelineAst])
+        {
+            $commandIndex = $pipeline.PipelineElements.IndexOf($CommandAst)
+
+            if ($commandIndex -gt 0)
+            {
+                # Keep commands after Should out of the actual value.
+                $lastInput = $pipeline.PipelineElements[$commandIndex - 1]
+                $inputLength = $lastInput.Extent.EndOffset - $pipeline.Extent.StartOffset
+                $actualText = $pipeline.Extent.Text.Substring(0, $inputLength)
+
+                # Group expressions and commands so that they form a single argument.
+                if ($commandIndex -gt 1 -or
+                    $lastInput -isnot [System.Management.Automation.Language.CommandExpressionAst] -or
+                    $lastInput.Expression -isnot [System.Management.Automation.Language.VariableExpressionAst])
+                {
+                    $actualText = '({0})' -f $actualText
+                }
+
+                $commandParameters.ActualValue = @{
+                    ExtentText = $actualText
+                    Positional = $false
+                }
+            }
+        }
 
         # Parameter 'Because' is only supported as named parameter in Pester 6 syntax.
         if ($commandParameters.Because)

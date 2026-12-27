@@ -316,7 +316,7 @@ Describe 'Convert-PesterSyntax' {
                 $mockAstExtentText = {
                     Describe 'Should -BeOfType' {
                         It 'Should -BeOfType' {
-                            'ActualValue' | Should -BeOfType [System.String] -Because 'BecauseString'
+                            $actualValue | Should -BeOfType [System.String] -Because 'BecauseString'
                         }
                     }
                 }.Ast.GetScriptBlock().ToString()
@@ -331,7 +331,7 @@ Describe 'Convert-PesterSyntax' {
 
                     Describe 'Should -BeOfType' {
                         It 'Should -BeOfType' {
-                            'ActualValue' | Should-HaveType ([System.String]) -Because 'BecauseString'
+                            Should-HaveType ([System.String]) -Actual $actualValue -Because 'BecauseString'
                         }
                     }
                 }.Ast.GetScriptBlock().ToString()
@@ -345,7 +345,7 @@ Describe 'Convert-PesterSyntax' {
                 $mockExpectedConvertedScript = {
                     Describe 'Should -BeOfType' {
                         It 'Should -BeOfType' {
-                            'ActualValue' | Should-HaveType -Because 'BecauseString' -Expected ([System.String])
+                            Should-HaveType -Actual $actualValue -Because 'BecauseString' -Expected ([System.String])
                         }
                     }
                 }.Ast.GetScriptBlock().ToString()
@@ -359,7 +359,7 @@ Describe 'Convert-PesterSyntax' {
                 $mockExpectedConvertedScript = {
                     Describe 'Should -BeOfType' {
                         It 'Should -BeOfType' {
-                            'ActualValue' | Should-HaveType ([System.String]) -Because 'BecauseString'
+                            Should-HaveType ([System.String]) $actualValue -Because 'BecauseString'
                         }
                     }
                 }.Ast.GetScriptBlock().ToString()
@@ -367,6 +367,19 @@ Describe 'Convert-PesterSyntax' {
                 $result = Convert-PesterSyntax -Path $mockScriptFilePath -UsePositionalParameters -PassThru
 
                 $result | Should-BeString -CaseSensitive -Expected $mockExpectedConvertedScript -TrimWhitespace
+            }
+        }
+
+        Context 'When a type assertion is in the middle of a pipeline' {
+            It 'Should group the upstream commands and keep the downstream command' {
+                $mockPath = Join-Path -Path $TestDrive -ChildPath 'Pipeline.Tests.ps1'
+                $mockInput = 'Get-Item . | Select-Object -First 1 | Should -BeOfType [string] | Out-Null'
+                Set-Content -Path $mockPath -Value $mockInput -Encoding 'utf8'
+
+                $result = Convert-PesterSyntax -Path $mockPath -PassThru
+
+                $expected = 'Should-HaveType ([string]) -Actual (Get-Item . | Select-Object -First 1) | Out-Null'
+                $result | Should-BeString -CaseSensitive -Expected $expected -TrimWhitespace
             }
         }
 
