@@ -25,7 +25,8 @@
         None.
 
     .OUTPUTS
-        System.Collections.Hashtable
+        `System.Collections.Hashtable` The start offset, the number of characters
+        to replace, and the replacement text.
 #>
 function Get-ShouldBeOfTypeEdit
 {
@@ -60,7 +61,7 @@ function Get-ShouldBeOfTypeEdit
         $startOffset = $firstInput.Extent.StartOffset
         $inputStart = $startOffset
         $inputEnd = $lastInput.Extent.EndOffset
-        $groupInput = $true
+        $inputFormat = '({0})'
 
         if ($commandIndex -eq 1 -and $lastInput -is [System.Management.Automation.Language.CommandExpressionAst] -and
             $lastInput.Redirections.Count -eq 0)
@@ -82,9 +83,18 @@ function Get-ShouldBeOfTypeEdit
                 $expression = $expression.Elements[0]
                 $inputStart = $expression.Extent.StartOffset
                 $inputEnd = $expression.Extent.EndOffset
-            }
 
-            $groupInput = $expression -isnot [System.Management.Automation.Language.VariableExpressionAst]
+                if ($expression -is [System.Management.Automation.Language.VariableExpressionAst])
+                {
+                    $inputFormat = '{0}'
+                }
+            }
+            elseif ($expression -isnot [System.Management.Automation.Language.ConstantExpressionAst] -and
+                $expression -isnot [System.Management.Automation.Language.ScriptBlockExpressionAst])
+            {
+                # Let PowerShell enumerate the expression so a single item retains its own type.
+                $inputFormat = '$({0})'
+            }
         }
 
         $source = $pipeline.Extent.Text
@@ -102,7 +112,7 @@ function Get-ShouldBeOfTypeEdit
             $null = $Edits.Remove($edit)
         }
 
-        $parameters.PipelineInput = $groupInput ? ('({0})' -f $inputText) : $inputText
+        $parameters.PipelineInput = $inputFormat -f $inputText
 
         $gapStart = $lastInput.Extent.EndOffset
         $gap = $source.Substring($gapStart - $pipeline.Extent.StartOffset, $CommandAst.Extent.StartOffset - $gapStart)
@@ -120,6 +130,14 @@ function Get-ShouldBeOfTypeEdit
                 {
                     $prefix += $token.Text + $newline + $indent
                 }
+            }
+
+            # A newline after return would end the statement before the assertion runs.
+            if ($prefix -and $pipeline.Parent -is [System.Management.Automation.Language.ReturnStatementAst])
+            {
+                $returnExtent = $pipeline.Parent.Extent
+                $prefix += $returnExtent.Text.Substring(0, $startOffset - $returnExtent.StartOffset)
+                $startOffset = $returnExtent.StartOffset
             }
         }
     }

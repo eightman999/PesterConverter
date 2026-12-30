@@ -331,7 +331,7 @@ Describe 'Convert-PesterSyntax' {
 
                     Describe 'Should -BeOfType' {
                         It 'Should -BeOfType' {
-                            Should-HaveType ([System.String]) -Actual $actualValue -Because 'BecauseString'
+                            Should-HaveType ([System.String]) -Actual $($actualValue) -Because 'BecauseString'
                         }
                     }
                 }.Ast.GetScriptBlock().ToString()
@@ -345,7 +345,7 @@ Describe 'Convert-PesterSyntax' {
                 $mockExpectedConvertedScript = {
                     Describe 'Should -BeOfType' {
                         It 'Should -BeOfType' {
-                            Should-HaveType -Actual $actualValue -Because 'BecauseString' -Expected ([System.String])
+                            Should-HaveType -Actual $($actualValue) -Because 'BecauseString' -Expected ([System.String])
                         }
                     }
                 }.Ast.GetScriptBlock().ToString()
@@ -359,7 +359,7 @@ Describe 'Convert-PesterSyntax' {
                 $mockExpectedConvertedScript = {
                     Describe 'Should -BeOfType' {
                         It 'Should -BeOfType' {
-                            Should-HaveType ([System.String]) $actualValue -Because 'BecauseString'
+                            Should-HaveType ([System.String]) $($actualValue) -Because 'BecauseString'
                         }
                     }
                 }.Ast.GetScriptBlock().ToString()
@@ -407,9 +407,64 @@ Describe 'Convert-PesterSyntax' {
 
                 $expected = @'
     # Verify the returned object
-    Should-HaveType ([string]) -Actual $result
+    Should-HaveType ([string]) -Actual $($result)
 '@
                 $result | Should-BeString -CaseSensitive $expected
+            }
+        }
+
+        Context 'When a comment separates a returned value and its type assertion' {
+            BeforeDiscovery {
+                $returnComments = @(
+                    @{
+                        Kind      = 'block'
+                        Comment   = '<# Verify type #>'
+                        Separator = ' '
+                    }
+                    @{
+                        Kind      = 'line'
+                        Comment   = '# Verify type'
+                        Separator = [System.Environment]::NewLine
+                    }
+                )
+            }
+
+            It 'Should move the <Kind> comment above the entire return statement' -ForEach $returnComments {
+                $mockPath = Join-Path -Path $TestDrive -ChildPath 'Return.Tests.ps1'
+                $mockInput = '    return $result | ' + $Comment + $Separator + 'Should -BeOfType [string]'
+                Set-Content -Path $mockPath -Value $mockInput -NoNewline
+
+                $result = Convert-PesterSyntax -Path $mockPath -PassThru
+
+                $expected = '    ' + $Comment + [System.Environment]::NewLine +
+                    '    return Should-HaveType ([string]) -Actual $($result)'
+                $result | Should-BeString -CaseSensitive $expected
+            }
+        }
+
+        Context 'When a single item is piped from an array without a unary comma' {
+            It 'Should check the type of the item in Pester 6' {
+                $mockPath = Join-Path -Path $TestDrive -ChildPath 'SingleItem.Tests.ps1'
+                Set-Content -Path $mockPath -Value {
+                    Describe 'Single item' {
+                        It 'Should accept an integer' {
+                            @(1) | Should -BeOfType [int]
+                        }
+
+                        It 'Should reject an integer' {
+                            $items = @(1)
+                            $items | Should -Not -BeOfType [int]
+                        }
+                    }
+                }
+
+                Convert-PesterSyntax -Path $mockPath -Pester6 -Force
+                $PesterPreference = New-PesterConfiguration
+                $result = Invoke-Pester -Path $mockPath -Output None -PassThru
+
+                $result.Tests[0].Result | Should-Be -Expected 'Passed'
+                $result.Tests[1].Result | Should-Be -Expected 'Failed'
+                $result.Tests[1].ErrorRecord[0].Exception.Message | Should-MatchString -Expected '\[int\] 1'
             }
         }
 
@@ -461,7 +516,7 @@ Describe 'Convert-PesterSyntax' {
 
                 $result = Convert-PesterSyntax -Path $mockPath -PassThru -UsePositionalParameters
 
-                $expected = 'Should-HaveType -Actual $result -Expected $([void]($result = 1); [string])'
+                $expected = 'Should-HaveType -Actual $($result) -Expected $([void]($result = 1); [string])'
                 $result | Should-BeString -CaseSensitive $expected
             }
         }

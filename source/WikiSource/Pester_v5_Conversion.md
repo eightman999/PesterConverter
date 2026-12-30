@@ -56,10 +56,10 @@ the pipeline to be able to convert to `Should-ContainCollection` or
 5) The negated version of `-HaveCount` will not be converted because there is no safe negated command we can convert to. Tests need to manually be changed to something like `(<code>).Count | Should-NotBe <expected value>`.
 6) If the values passed as `-Expected` are a collection, `Should-Be` and `Should-NotBe` will fail with an error stating that collections are not allowed as the expected value. The test needs to be changed to use `Should-ContainCollection` or `Should-NotContainCollection` instead of `Should-Be` or `Should-NotBe`.
 7) `Should-Be -CaseSensitive` and `Should-NotBe -CaseSensitive` do not allow integers as the expected value which was possible to pass with the parameter `-BeExactly`. If integer is passed as the expected value, change the test to use the Pester 6 commands `Should-Be` or `Should-NotBe`.
-8) Pester 6 accepts pipeline input for type assertions. PowerShell can enumerate
-   a collection in the pipeline, changing its type. The converter passes the
-   original value to `-Actual` and removes the unary comma used to prevent
-   enumeration. For example, this Pester 5 assertion
+8) Pester 6 accepts pipeline input for type assertions. The converter uses
+   `$($items)` to pass a single item from a collection to **-Actual**. If the
+   input has a unary comma, the converter removes the comma and passes the
+   collection itself to **-Actual**. For example, this Pester 5 assertion
 
    ```powershell
    [string[]] $result = 'a', 'b'
