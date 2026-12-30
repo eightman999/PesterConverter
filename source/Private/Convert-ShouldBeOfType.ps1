@@ -28,6 +28,12 @@
 
         This example converts the `Should -BeOfType [System.String]` command to Pester 6 syntax.
 
+    .EXAMPLE
+        $commandAst = { $result | Should -BeOfType [string] }.Ast.EndBlock.Statements[0].PipelineElements[1]
+        Convert-ShouldBeOfType -CommandAst $commandAst -Pester6 -PipelineInput '$result'
+
+        Returns `Should-HaveType ([string]) -Actual $result`.
+
     .NOTES
         Pester 5 Syntax:
             Should -BeOfType [[-ActualValue] <Object>] [[-ExpectedType] <Object>] [[-Because] <string>] [-Not]
@@ -45,8 +51,8 @@
                 Position 2: Actual
 
         Conversion notes:
-            Pester 6 requires the actual value as an argument. Move any
-            pipeline input before Should into that argument.
+            Pass the actual value as an argument to preserve its original type.
+            PowerShell can change the type of a collection in the pipeline.
 
             The expected value should be surrounded by parenthesis after conversion
             in v6, e.g. `[System.String]` -> `([System.String])`.
@@ -167,6 +173,13 @@ function Convert-ShouldBeOfType
                     $commandParameters.ActualValue.Positional = $true
                 }
             }
+        }
+
+        # Bind the input first if the expected type expression can change its value.
+        if ($PipelineInput -and $commandParameters.ExpectedType.ExtentText -match '^[$@]?\(')
+        {
+            $commandParameters.ExpectedType.Positional = $false
+            $commandParameters.ActualValue.Positional = $false
         }
 
         # '[System.String]' -match '^\[.+\]$'

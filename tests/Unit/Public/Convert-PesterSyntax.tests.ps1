@@ -383,6 +383,89 @@ Describe 'Convert-PesterSyntax' {
             }
         }
 
+        Context 'When a negated type assertion precedes another command' {
+            It 'Should keep the negation on the assertion' {
+                $mockPath = Join-Path -Path $TestDrive -ChildPath 'Negation.Tests.ps1'
+                Set-Content -Path $mockPath -Value '2 | Should -Not -BeOfType [string] | Out-Null' -NoNewline
+
+                $result = Convert-PesterSyntax -Path $mockPath -PassThru
+
+                $result | Should-BeString -CaseSensitive 'Should-NotHaveType ([string]) -Actual (2) | Out-Null'
+            }
+        }
+
+        Context 'When a comment separates the input and the type assertion' {
+            It 'Should keep the comment and indentation above the assertion' {
+                $mockPath = Join-Path -Path $TestDrive -ChildPath 'Comment.Tests.ps1'
+                $mockInput = @'
+    $result | # Verify the returned object
+        Should -BeOfType [string]
+'@
+                Set-Content -Path $mockPath -Value $mockInput -NoNewline
+
+                $result = Convert-PesterSyntax -Path $mockPath -PassThru
+
+                $expected = @'
+    # Verify the returned object
+    Should-HaveType ([string]) -Actual $result
+'@
+                $result | Should-BeString -CaseSensitive $expected
+            }
+        }
+
+        Context 'When a unary comma protects a typed array from enumeration' {
+            BeforeDiscovery {
+                $arrayCases = foreach ($initializer in @('@()', "'a'", "'a', 'b'"))
+                {
+                    foreach ($expression in @(', $result', '(, $result)'))
+                    {
+                        @{
+                            Initializer = $initializer
+                            Expression  = $expression
+                        }
+                    }
+                }
+            }
+
+            It 'Should pass the original array for <Expression> initialized with <Initializer>' -ForEach $arrayCases {
+                $mockPath = Join-Path -Path $TestDrive -ChildPath 'Array.Tests.ps1'
+                $declaration = '[string[]] $result = ' + $Initializer + [System.Environment]::NewLine
+                $mockInput = $declaration + $Expression + ' | Should -BeOfType [string[]]'
+                Set-Content -Path $mockPath -Value $mockInput -NoNewline
+
+                $result = Convert-PesterSyntax -Path $mockPath -PassThru
+
+                $expected = $declaration + 'Should-HaveType ([string[]]) -Actual $result'
+                $result | Should-BeString -CaseSensitive $expected
+            }
+        }
+
+        Context 'When the input and assertion redirect output' {
+            It 'Should keep each redirection on its original command' {
+                $mockPath = Join-Path -Path $TestDrive -ChildPath 'Redirection.Tests.ps1'
+                $mockInput = '$value > input.txt | Should -BeOfType [string] > assertion.txt'
+                Set-Content -Path $mockPath -Value $mockInput -NoNewline
+
+                $result = Convert-PesterSyntax -Path $mockPath -PassThru
+
+                $expected = 'Should-HaveType ([string]) -Actual ($value > input.txt) > assertion.txt'
+                $result | Should-BeString -CaseSensitive $expected
+            }
+        }
+
+        Context 'When the expected type expression changes the input variable' {
+            It 'Should evaluate the input first even in positional mode' {
+                $mockPath = Join-Path -Path $TestDrive -ChildPath 'Order.Tests.ps1'
+                $mockInput = '$result | Should -BeOfType $([void]($result = 1); [string])'
+                Set-Content -Path $mockPath -Value $mockInput -NoNewline
+
+                $result = Convert-PesterSyntax -Path $mockPath -PassThru -UsePositionalParameters
+
+                $expected = 'Should-HaveType -Actual $result -Expected $([void]($result = 1); [string])'
+                $result | Should-BeString -CaseSensitive $expected
+            }
+        }
+
         Context 'When the input to a type assertion contains another assertion' {
             It 'Should convert both assertions without a trailing newline' {
                 $mockPath = Join-Path -Path $TestDrive -ChildPath 'Nested.Tests.ps1'

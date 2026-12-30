@@ -230,9 +230,9 @@ function Convert-PesterSyntax
 
             if ($pesterCommandAst)
             {
-                # Keep the original processing order for diagnostics.
+                # Process nested assertions before the commands that consume their output.
                 $pesterCommandAst = $pesterCommandAst |
-                    Sort-Object -Property { $_.Extent.StartOffset } -Descending
+                    Sort-Object -Property { $_.Extent.EndOffset }
 
                 $edits = [System.Collections.Generic.List[System.Collections.Hashtable]]::new()
 
@@ -378,39 +378,14 @@ function Convert-PesterSyntax
 
                                     'BeOfType'
                                     {
-                                        $pipeline = $commandAst.Parent
-
-                                        if ((Test-IsPipelinePart -CommandAst $commandAst) -and
-                                            $pipeline.PipelineElements.IndexOf($commandAst) -gt 0)
-                                        {
-                                            # Insert the assertion around the input. A single replacement would
-                                            # overwrite edits to any Should commands inside a script block.
-                                            $commandIndex = $pipeline.PipelineElements.IndexOf($commandAst)
-                                            $lastInput = $pipeline.PipelineElements[$commandIndex - 1]
-                                            $marker = [System.Guid]::NewGuid().ToString()
-                                            $argument = $marker
-
-                                            if ($commandIndex -gt 1 -or
-                                                $lastInput -isnot [System.Management.Automation.Language.CommandExpressionAst] -or
-                                                $lastInput.Expression -isnot [System.Management.Automation.Language.VariableExpressionAst])
-                                            {
-                                                $argument = '({0})' -f $marker
-                                            }
-
-                                            $assertion = Convert-ShouldBeOfType -CommandAst $commandAst -PipelineInput $argument @convertParameters -ErrorAction 'Stop'
-                                            $prefix, $newExtentText = $assertion -split $marker, 2
-                                            $edits.Add(@{
-                                                StartOffset = $pipeline.Extent.StartOffset
-                                                Length      = 0
-                                                Text        = $prefix
-                                            })
-
-                                            $startOffset = $lastInput.Extent.EndOffset
+                                        $editParameters = @{
+                                            CommandAst        = $commandAst
+                                            ConvertParameters = $convertParameters
+                                            Edits             = $edits
                                         }
-                                        else
-                                        {
-                                            $newExtentText = Convert-ShouldBeOfType -CommandAst $commandAst @convertParameters -ErrorAction 'Stop'
-                                        }
+
+                                        $edits.Add((Get-ShouldBeOfTypeEdit @editParameters -ErrorAction 'Stop'))
+                                        $apply = $false
 
                                         break
                                     }
